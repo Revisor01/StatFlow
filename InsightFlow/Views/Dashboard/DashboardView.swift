@@ -1,11 +1,16 @@
+import StoreKit
 import SwiftUI
 
 struct DashboardView: View {
+    /// Whether the dashboard tab is the one on screen.
+    var isFrontmost = true
     @StateObject private var viewModel = DashboardViewModel()
     @ObservedObject private var accountManager = AccountManager.shared
     @ObservedObject private var settingsManager = DashboardSettingsManager.shared
     @EnvironmentObject private var quickActionManager: QuickActionManager
+    @ObservedObject private var supportManager = SupportManager.shared
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.requestReview) private var requestReview
     @State private var selectedWebsite: Website?
     @State private var selectedWebsiteAccount: AnalyticsAccount?
     @State private var selectedDateRange: DateRange = .today
@@ -18,6 +23,17 @@ struct DashboardView: View {
     // Der erste Load läuft nur einmal, danach Pull-to-Refresh, Datums-, Kontowechsel und scenePhase.
     @State private var hasLoadedInitially = false
     @AppStorage(PasswordChangeNotice.storageKey) private var passwordChangeNoticeIds = ""
+    @AppStorage("hasSeenOnboarding") private var hasSeenOnboarding = false
+    @State private var cardsPresenting: Set<String> = []
+    @State private var showSupportAsk = false
+
+    /// Only on the website list, never in a website, while reordering or with a sheet open.
+    private var askNow: FeedbackAsks.Ask? {
+        guard isFrontmost, hasSeenOnboarding, selectedWebsite == nil, !isReordering,
+              !showingAddSite, !showingAddUmamiSite, !showingAddAccount, cardsPresenting.isEmpty
+        else { return nil }
+        return supportManager.pendingAsk
+    }
 
     var body: some View {
         NavigationStack {
@@ -64,7 +80,14 @@ struct DashboardView: View {
                                             isHourlyData: selectedDateRange.unit == "hour",
                                             providerName: showAllAccounts
                                                 ? websiteAccountMap[website.id]?.providerType.displayName
-                                                : nil
+                                                : nil,
+                                            onPresentingChange: { presenting in
+                                                if presenting {
+                                                    _ = cardsPresenting.insert(website.id)
+                                                } else {
+                                                    _ = cardsPresenting.remove(website.id)
+                                                }
+                                            }
                                         )
                                         .onTapGesture {
                                             openDetail(for: website)
@@ -175,6 +198,17 @@ struct DashboardView: View {
                     })
                 }
             }
+            .sheet(isPresented: $showSupportAsk) {
+                SupportView(asking: true)
+            }
+        }
+        .onChange(of: askNow, initial: true) { _, ask in
+            guard let ask else { return }
+            supportManager.asked(ask)
+            switch ask {
+            case .review: requestReview()
+            case .support: showSupportAsk = true
+            }
         }
         .task {
             // Stale-while-revalidate: erst voll laden, danach vorhandene Werte zeigen und still nachladen.
@@ -198,6 +232,7 @@ struct DashboardView: View {
             }
         }
         .onChange(of: viewModel.websites) { _, websites in
+            cardsPresenting.formIntersection(websites.map(\.id))
             // Verarbeite pending Deep-Link nachdem Websites geladen wurden
             if let pending = quickActionManager.pendingDeepLink,
                let website = websites.first(where: { $0.id == pending.websiteId }) {

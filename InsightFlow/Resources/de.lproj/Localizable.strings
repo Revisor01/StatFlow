@@ -233,6 +233,7 @@
 // MARK: - Support
 "settings.support.title" = "Entwicklung unterstützen";
 "settings.support.subtitle" = "Hilf uns, StatsFlow zu verbessern";
+"settings.review" = "Rezension schreiben";
 "settings.branding.subtitle" = "Ein Pastorenprojekt";
 
 "settings.logout" = "Von allen Konten abmelden";
@@ -269,12 +270,8 @@
 "support.error.unverified" = "Kauf konnte nicht verifiziert werden";
 "support.error.pending" = "Kauf wird bearbeitet";
 
-// MARK: - Support Reminder
-"support.reminder.title" = "Dir gefällt StatsFlow?";
-"support.reminder.message" = "Diese App ist kostenlos und werbefrei. Sie wurde mit viel Liebe entwickelt.\n\nSoftware sollte frei sein. Wenn du es dir leisten kannst, unterstütze die Entwicklung gerne. Ansonsten nutze die App einfach weiter – das ist völlig okay!";
-"support.reminder.support" = "Gerne unterstützen";
-"support.reminder.already" = "Hab ich schon";
-"support.reminder.later" = "Gerade nicht";
+// MARK: - Support Ask
+"support.ask.later" = "Gerade nicht";
 
 // MARK: - Compare
 "compare.title" = "Vergleich";
