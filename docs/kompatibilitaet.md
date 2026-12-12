@@ -1,14 +1,20 @@
 # Was bei welchem Server geht
 
-Stand: November 2026. Die Angaben unter „zuletzt geprüft" bezeichnen die
+Stand: Dezember 2026. Die Angaben unter „zuletzt geprüft" bezeichnen die
 Versionen, gegen deren laufende Instanzen sämtliche Abfragen der App zuletzt
-durchgespielt wurden. Gegen 3.5.0 sind am 17.11.2026 Anmeldung (mit und ohne
-Bestätigung in zwei Schritten), Konto, Website-Liste und Kennzahlen geprüft,
-noch nicht alle Auswertungen.
+durchgespielt wurden. Gegen 3.5.1 sind am 13.12.2026 alle lesenden Abfragen
+geprüft, mit den Parametern der App und gegen die Felder, die sie liest:
+Anmeldung mit und ohne Bestätigung in zwei Schritten, Konto, Websites und
+Teams, Kennzahlen mit Vergleich, Verläufe, alle Metriken, Echtzeit, Sitzungen,
+Besuchszeiten, Ereignisse und Ereignisdaten, Ziele, Trichter, Wiederkehr,
+Journeys, Zuordnung, Ladezeiten, Umsatz, Segmente, Kohorten und Vermerke, dazu
+die alten `POST /api/reports/…`. Schreibende Abfragen (Vermerke, Websites,
+Share-Links, Teams, Benutzer) und die Anmeldung per API-Schlüssel sind gegen
+3.5.1 nicht geprüft.
 
 | Anbieter | Nötig | Zuletzt geprüft |
 |----------|-------|-----------------|
-| **Umami** | ab 3.0, selbst betrieben oder Cloud | 3.3.0, 3.4.0, 3.4.1; 3.5.0 teilweise |
+| **Umami** | ab 3.0, selbst betrieben oder Cloud | 3.3.0, 3.4.0, 3.4.1, 3.5.1 (lesend) |
 | **Plausible** | ab CE 2.1 oder Cloud | CE 3.2.1 |
 
 ## Umami
@@ -60,6 +66,29 @@ Den neuen Parameter `period` nutzt die App nicht: Server vor 3.5 verlangen
 `startAt`/`endAt`, und eine Versionsabfrage gibt es nicht. Zudem rechnet der
 Server anders: Die Woche beginnt nach `en-US` am Sonntag, `7d` zählt rollend
 ab jetzt. Die App beginnt die Woche am Montag und zählt ganze Kalendertage.
+
+### Was sich mit 3.5.1 ändert
+
+Die Routen der App antworten in derselben Form wie unter 3.5.0. Anders sind
+die Zahlen an einigen Stellen:
+
+- **Besuchsdauer und Absprungrate.** Eigene Ereignisse zählen jetzt zur
+  Besuchsdauer, ein Besuch mit nur einer Seite und einem Ereignis gilt nicht
+  mehr als Absprung. Gegenüber älteren Servern fällt die Absprungrate daher
+  niedriger, die Verweildauer höher aus. Die App übernimmt die Werte des
+  Servers.
+- **Trichter.** Ein Seitenschritt zählt nur noch Seitenaufrufe, ein
+  Ereignisschritt nur noch Ereignisse. Neu ist der Parameter `strict` (jeder
+  Schritt muss unmittelbar folgen). Die App sendet ihn nicht; ohne ihn zählt
+  der Server wie mit `strict=false`. Ein Trichter, der in der Weboberfläche
+  mit strenger Reihenfolge ausgewertet wird, kann dort daher kleinere Zahlen
+  zeigen als in der App.
+- **Ereignisdaten.** `event-data/values` liefert zusätzlich `grandTotal`, die
+  Summe vor der Begrenzung auf 100 Werte. Die App zeigt weiter die einzelnen
+  Werte.
+- **Ladezeiten.** Für Tage oder Seiten ohne Messung stehen in
+  `performance/chart` und `performance/metrics` `null`-Werte; die App zeigt
+  dort 0.
 
 ### Umami Cloud
 
