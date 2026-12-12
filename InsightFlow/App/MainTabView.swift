@@ -6,7 +6,7 @@ struct MainTabView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             Tab("tab.dashboard", systemImage: "chart.bar.fill", value: 0) {
-                DashboardView()
+                DashboardView(isFrontmost: selectedTab == 0)
             }
 
             Tab("tab.admin", systemImage: "slider.horizontal.3", value: 1) {

@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct SettingsView: View {
+    private static let appStoreReviewURL = URL(string: "https://apps.apple.com/app/id6761671122?action=write-review")!
+
     @EnvironmentObject var notificationManager: NotificationManager
 
     @StateObject private var viewModel = SettingsViewModel()
@@ -17,9 +19,9 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
-                accountsSection
-
                 supportSection
+
+                accountsSection
 
                 appearanceSection
 
@@ -217,6 +219,10 @@ struct SettingsView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+
+            Link(destination: Self.appStoreReviewURL) {
+                Label("settings.review", systemImage: "star.bubble")
+            }
         }
     }
 

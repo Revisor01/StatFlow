@@ -65,6 +65,8 @@ struct WebsiteCard: View {
     var isUmamiProvider: Bool = true
     var isHourlyData: Bool = false
     var providerName: String? = nil
+    /// Reports whether one of the card's sheets or dialogs is open, so the dashboard does not ask over it.
+    var onPresentingChange: ((Bool) -> Void)? = nil
 
     @State private var showTrackingCode = false
     @State private var showShareSheet = false
@@ -148,6 +150,13 @@ struct WebsiteCard: View {
                 onRemoveSite?()
             }
         }
+        .onChange(of: isPresenting) { _, presenting in
+            onPresentingChange?(presenting)
+        }
+    }
+
+    private var isPresenting: Bool {
+        showTrackingCode || showShareSheet || showDeleteConfirmation || showDeleteSheet
     }
 
     private var headerSection: some View {

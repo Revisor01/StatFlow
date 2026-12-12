@@ -14,7 +14,16 @@ Die Versionen 1.0 bis 1.0.6 sind die im App Store ausgelieferten Releases. Die V
 0.1.0 bis 1.3.0 stammen aus der Vorgeschichte als InsightFlow bzw. PrivacyFlow, vor der
 ersten Store-Veröffentlichung.
 
-## [Unreleased]
+## [Unreleased] - 2.3.1
+
+### Hinzugefügt
+
+- In den Einstellungen führt „Rezension schreiben“ direkt zur Bewertungsseite von StatsFlow im App Store.
+
+### Geändert
+
+- Statt der einmaligen Erinnerung bittet StatsFlow jetzt bei jeder fünften Öffnung abwechselnd um Unterstützung oder um eine Bewertung, nur in der Website-Übersicht und nie mitten in einer Website, einem Formular oder der Anmeldung; wer schon unterstützt hat, wird nur noch um eine Bewertung gebeten.
+- Unterstützung und Rezension stehen jetzt ganz oben in den Einstellungen.
 
 ## [2.3.0] – 2026-11-17
 
