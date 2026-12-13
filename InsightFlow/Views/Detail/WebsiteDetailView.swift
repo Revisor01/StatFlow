@@ -38,7 +38,11 @@ struct WebsiteDetailView: View {
 
     @StateObject private var viewModel: WebsiteDetailViewModel
     @Environment(\.scenePhase) private var scenePhase
-    @State private var selectedDateRange: DateRange = .today
+    @ObservedObject private var dateRangeStore = DateRangeStore.shared
+    private var selectedDateRange: DateRange {
+        get { dateRangeStore.range }
+        nonmutating set { dateRangeStore.range = newValue }
+    }
     @State private var selectedChartPoint: TimeSeriesPoint?
     @State private var selectedMetric: ChartMetric = .pageviews
     @State private var selectedChartStyle: ChartStyle = .bar
@@ -46,9 +50,6 @@ struct WebsiteDetailView: View {
     @State private var annotationDraftDate: Date?
     /// Öffnet die Vermerke-Liste, wenn im Diagramm eine Notiz angetippt wurde.
     @State private var showsAnnotationList = false
-    @State private var showCustomDatePicker = false
-    @State private var customStartDate = Calendar.current.date(byAdding: .day, value: -7, to: Date()) ?? Date()
-    @State private var customEndDate = Date()
     @State private var showFilterSheet = false
     @State private var filterSheetDimension: String?
     @State private var showSegmentPicker = false
@@ -261,55 +262,14 @@ struct WebsiteDetailView: View {
     // MARK: - Date Range Picker
 
     private var dateRangePicker: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(DateRange.allCases, id: \.preset) { range in
-                    DateRangeChip(
-                        title: range.displayName,
-                        isSelected: selectedDateRange.preset == range.preset && selectedDateRange.preset != .custom
-                    ) {
-                        withAnimation(.spring(duration: 0.3)) {
-                            selectedDateRange = range
-                        }
-                    }
-                }
-
-                DateRangeChip(
-                    title: selectedDateRange.preset == .custom ? selectedDateRange.displayName : String(localized: "daterange.custom"),
-                    isSelected: selectedDateRange.preset == .custom
-                ) {
-                    showCustomDatePicker = true
-                }
+        DateRangeBar(selection: $dateRangeStore.range)
+            // Segmente/Cohorts gibt es nur bei Umami ab v3.
+            .sheet(isPresented: $showSegmentPicker) {
+                // Die Filter liegen im UmamiAPI-Actor, deshalb nach dem Schließen neu laden.
+                Task { await viewModel.loadData(dateRange: selectedDateRange) }
+            } content: {
+                SegmentPickerView(website: website)
             }
-            .padding(.horizontal, 4)
-            .padding(.trailing, 20)
-        }
-        .mask(
-            HStack(spacing: 0) {
-                Color.black
-                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                    .frame(width: 30)
-            }
-        )
-        .sheet(isPresented: $showCustomDatePicker) {
-            CustomDateRangePicker(
-                startDate: $customStartDate,
-                endDate: $customEndDate
-            ) {
-                withAnimation(.spring(duration: 0.3)) {
-                    selectedDateRange = .custom(start: customStartDate, end: customEndDate)
-                }
-                showCustomDatePicker = false
-            }
-            .presentationDetents([.medium])
-        }
-        // Segmente/Cohorts gibt es nur bei Umami ab v3.
-        .sheet(isPresented: $showSegmentPicker) {
-            // Die Filter liegen im UmamiAPI-Actor, deshalb nach dem Schließen neu laden.
-            Task { await viewModel.loadData(dateRange: selectedDateRange) }
-        } content: {
-            SegmentPickerView(website: website)
-        }
     }
 
     // MARK: - Hero Stats

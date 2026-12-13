@@ -4,13 +4,13 @@ import SwiftUI
 
 struct UTMReportView: View {
     let website: Website
-    let dateRange: DateRange
+    @ObservedObject private var dateRangeStore = DateRangeStore.shared
+    private var dateRange: DateRange { dateRangeStore.range }
 
     @StateObject private var viewModel: ReportsViewModel
 
-    init(website: Website, dateRange: DateRange) {
+    init(website: Website) {
         self.website = website
-        self.dateRange = dateRange
         _viewModel = StateObject(wrappedValue: ReportsViewModel(websiteId: website.id))
     }
 
@@ -41,7 +41,13 @@ struct UTMReportView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(String(localized: "reports.utm"))
         .navigationBarTitleDisplayMode(.inline)
-        .task {
+        .safeAreaInset(edge: .top) {
+            DateRangeBar(selection: $dateRangeStore.range)
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                .background(Color(.systemGroupedBackground))
+        }
+        .task(id: dateRange) {
             await viewModel.loadUTMReport(dateRange: dateRange)
         }
     }
@@ -121,13 +127,13 @@ struct UTMReportRow: View {
 
 struct AttributionReportView: View {
     let website: Website
-    let dateRange: DateRange
+    @ObservedObject private var dateRangeStore = DateRangeStore.shared
+    private var dateRange: DateRange { dateRangeStore.range }
 
     @StateObject private var viewModel: ReportsViewModel
 
-    init(website: Website, dateRange: DateRange) {
+    init(website: Website) {
         self.website = website
-        self.dateRange = dateRange
         _viewModel = StateObject(wrappedValue: ReportsViewModel(websiteId: website.id))
     }
 
@@ -152,7 +158,13 @@ struct AttributionReportView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(String(localized: "reports.attribution"))
         .navigationBarTitleDisplayMode(.inline)
-        .task {
+        .safeAreaInset(edge: .top) {
+            DateRangeBar(selection: $dateRangeStore.range)
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                .background(Color(.systemGroupedBackground))
+        }
+        .task(id: dateRange) {
             await viewModel.loadAttributionReport(dateRange: dateRange)
         }
     }
@@ -195,16 +207,16 @@ struct AttributionRow: View {
 
 struct FunnelReportView: View {
     let website: Website
-    let dateRange: DateRange
+    @ObservedObject private var dateRangeStore = DateRangeStore.shared
+    private var dateRange: DateRange { dateRangeStore.range }
 
     @StateObject private var viewModel: ReportsViewModel
     @StateObject private var insights: FunnelInsightsViewModel
     @State private var selectedFunnel: Report?
     @State private var strictOrder = false
 
-    init(website: Website, dateRange: DateRange) {
+    init(website: Website) {
         self.website = website
-        self.dateRange = dateRange
         _viewModel = StateObject(wrappedValue: ReportsViewModel(websiteId: website.id))
         _insights = StateObject(wrappedValue: FunnelInsightsViewModel(websiteId: website.id))
     }
@@ -275,6 +287,12 @@ struct FunnelReportView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(String(localized: "reports.funnel"))
         .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .top) {
+            DateRangeBar(selection: $dateRangeStore.range)
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                .background(Color(.systemGroupedBackground))
+        }
         .task {
             await viewModel.loadReports()
             if let first = viewModel.funnelReports.first {
@@ -285,11 +303,19 @@ struct FunnelReportView: View {
             guard let report = selectedFunnel else { return }
             Task { await insights.loadBreakdown(funnelId: report.id, dateRange: dateRange) }
         }
+        .onChange(of: dateRange) {
+            guard let report = selectedFunnel else { return }
+            Task { await load(report) }
+        }
     }
 
     private func select(_ report: Report) async {
         selectedFunnel = report
         strictOrder = report.parameters?.strict ?? false
+        await load(report)
+    }
+
+    private func load(_ report: Report) async {
         let reports = viewModel
         let details = insights
         let range = dateRange
@@ -427,13 +453,13 @@ struct FunnelReportView: View {
 
 struct GoalReportView: View {
     let website: Website
-    let dateRange: DateRange
+    @ObservedObject private var dateRangeStore = DateRangeStore.shared
+    private var dateRange: DateRange { dateRangeStore.range }
 
     @StateObject private var viewModel: ReportsViewModel
 
-    init(website: Website, dateRange: DateRange) {
+    init(website: Website) {
         self.website = website
-        self.dateRange = dateRange
         _viewModel = StateObject(wrappedValue: ReportsViewModel(websiteId: website.id))
     }
 
@@ -458,7 +484,13 @@ struct GoalReportView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(String(localized: "reports.goals"))
         .navigationBarTitleDisplayMode(.inline)
-        .task {
+        .safeAreaInset(edge: .top) {
+            DateRangeBar(selection: $dateRangeStore.range)
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                .background(Color(.systemGroupedBackground))
+        }
+        .task(id: dateRange) {
             await viewModel.loadAllGoals(dateRange: dateRange)
         }
     }
@@ -468,7 +500,7 @@ struct GoalReportView: View {
         ForEach(viewModel.goalData) { item in
             if let report = item.report {
                 NavigationLink {
-                    GoalDetailView(website: website, goal: report, dateRange: dateRange)
+                    GoalDetailView(website: website, goal: report)
                 } label: {
                     goalCard(item, showsChevron: true)
                 }

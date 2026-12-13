@@ -18,6 +18,7 @@ ersten Store-Veröffentlichung.
 
 ### Hinzugefügt
 
+- Auswertungen (Funnels, Ziele, UTM, Attribution) haben eine eigene Zeitraumwahl samt eigenem Zeitraum.
 - In den Einstellungen führt „Rezension schreiben“ direkt zur Bewertungsseite von StatsFlow im App Store.
 - Funnels zeigen ab Umami 3.5.1 die Konversion im Zeitverlauf, die Zeit zwischen den Schritten und eine Aufschlüsselung nach Gerät, Browser, System oder Land.
 - Ein Schalter „Strenge Reihenfolge“ zählt einen Funnel so, dass jeder Schritt unmittelbar folgen muss; er steht zu Beginn so, wie der Funnel in Umami gespeichert ist.
@@ -27,11 +28,16 @@ ersten Store-Veröffentlichung.
 
 ### Geändert
 
+- Der Zeitraum gilt überall gleich: Was im Dashboard gewählt ist, gilt auch in der Website, in den Auswertungen, bei Ereignissen, Sitzungen und Seiten, und ein Wechsel dort gilt zurück im Dashboard.
 - Statt der einmaligen Erinnerung bittet StatsFlow jetzt bei jeder fünften Öffnung abwechselnd um Unterstützung oder um eine Bewertung, nur in der Website-Übersicht und nie mitten in einer Website, einem Formular oder der Anmeldung; wer schon unterstützt hat, wird nur noch um eine Bewertung gebeten.
 - Unterstützung und Rezension stehen jetzt ganz oben in den Einstellungen.
 
 ### Behoben
 
+- Beim Wechsel des Zeitraums zeigten Dashboard und Website bis zum Ende des Ladens die Zahlen des vorigen Zeitraums und einen zu einem Block gestapelten Graphen; jetzt erscheinen sofort die Werte des neuen Zeitraums oder ein leerer Platz, bis sie da sind.
+- Der Zeitraumwechsel im Dashboard geht schneller, weil die übrigen Zeiträume samt Graphen schon vorab geladen werden.
+- Im Modus „Alle Konten“ lud ein Zeitraumwechsel nur die Websites des aktiven Kontos neu.
+- Zwei verschiedene eigene Zeiträume zeigten zeitweise dieselben zwischengespeicherten Zahlen.
 - Bei den Ladezeiten erscheinen Tage und Seiten ohne Messung nicht mehr als 0 ms: Im Verlauf bleibt eine Lücke, in der Seitenliste steht „Keine Messung“ am Ende.
 
 ## [2.3.0] – 2026-11-17

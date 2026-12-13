@@ -13,7 +13,11 @@ struct DashboardView: View {
     @Environment(\.requestReview) private var requestReview
     @State private var selectedWebsite: Website?
     @State private var selectedWebsiteAccount: AnalyticsAccount?
-    @State private var selectedDateRange: DateRange = .today
+    @ObservedObject private var dateRangeStore = DateRangeStore.shared
+    private var selectedDateRange: DateRange {
+        get { dateRangeStore.range }
+        nonmutating set { dateRangeStore.range = newValue }
+    }
     @State private var showingAddSite = false
     @State private var showingAddUmamiSite = false
     @State private var showingAddAccount = false
@@ -221,7 +225,15 @@ struct DashboardView: View {
         }
         .onChange(of: selectedDateRange) { _, newValue in
             Task {
-                await viewModel.loadData(dateRange: newValue)
+                if showAllAccounts {
+                    websiteAccountMap = await viewModel.loadAllAccountsData(
+                        dateRange: newValue,
+                        accounts: accountManager.accounts,
+                        silent: viewModel.hasData
+                    )
+                } else {
+                    await viewModel.changeDateRange(newValue)
+                }
             }
         }
         .onChange(of: quickActionManager.selectedWebsiteId) { _, websiteId in
@@ -448,39 +460,7 @@ struct DashboardView: View {
     }
 
     private var dateRangePicker: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(DateRange.allCases, id: \.preset) { range in
-                    Button {
-                        withAnimation(.spring(duration: 0.3)) {
-                            selectedDateRange = range
-                        }
-                    } label: {
-                        Text(range.displayName)
-                            .font(.subheadline)
-                            .fontWeight(selectedDateRange.preset == range.preset ? .semibold : .regular)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
-                            .background(selectedDateRange.preset == range.preset ? Color.primary : .clear)
-                            .foregroundColor(selectedDateRange.preset == range.preset ? Color(.systemBackground) : .primary)
-                            .clipShape(Capsule())
-                            .overlay(
-                                Capsule()
-                                    .stroke(selectedDateRange.preset == range.preset ? .clear : .secondary.opacity(0.3), lineWidth: 1)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 4)
-        }
-        .mask(
-            HStack(spacing: 0) {
-                Color.black
-                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                    .frame(width: 20)
-            }
-        )
+        DateRangeBar(selection: $dateRangeStore.range)
     }
 
     private var reorderingView: some View {
