@@ -274,7 +274,37 @@ struct Session: Codable, Identifiable, Sendable {
     let lastAt: String?
     let visits: Int?
     let views: Int?
+    let events: Int?
+    let totaltime: Int?
     let createdAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, websiteId, hostname, browser, os, device, screen, language, country, region, city
+        case firstAt, lastAt, visits, views, events, totaltime, createdAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        websiteId = try container.decode(String.self, forKey: .websiteId)
+        hostname = try container.decodeIfPresent(String.self, forKey: .hostname)
+        browser = try container.decodeIfPresent(String.self, forKey: .browser)
+        os = try container.decodeIfPresent(String.self, forKey: .os)
+        device = try container.decodeIfPresent(String.self, forKey: .device)
+        screen = try container.decodeIfPresent(String.self, forKey: .screen)
+        language = try container.decodeIfPresent(String.self, forKey: .language)
+        country = try container.decodeIfPresent(String.self, forKey: .country)
+        region = try container.decodeIfPresent(String.self, forKey: .region)
+        city = try container.decodeIfPresent(String.self, forKey: .city)
+        firstAt = try container.decodeIfPresent(String.self, forKey: .firstAt)
+        lastAt = try container.decodeIfPresent(String.self, forKey: .lastAt)
+        // Die Einzelsitzung liefert die Zähler als Zeichenkette, die Liste als Zahl.
+        visits = container.flexibleInt(forKey: .visits)
+        views = container.flexibleInt(forKey: .views)
+        events = container.flexibleInt(forKey: .events)
+        totaltime = container.flexibleInt(forKey: .totaltime)
+        createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
+    }
 
     var firstDate: Date? {
         guard let firstAt = firstAt else { return nil }
@@ -337,9 +367,10 @@ struct RetentionRow: Codable, Identifiable, Sendable {
 
 // MARK: - Date Range
 
+/// `startDate`/`endDate` sind `null`, solange die Website keine Daten hat.
 struct DateRangeResponse: Codable, Sendable {
-    let startDate: String
-    let endDate: String
+    let startDate: String?
+    let endDate: String?
 }
 
 // MARK: - Expanded Metrics

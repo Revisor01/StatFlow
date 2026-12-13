@@ -321,23 +321,26 @@ struct EventDetailView: View {
                             )
 
                             if let values = viewModel.selectedEventValues[propertyName], !values.isEmpty {
-                                ForEach(values) { valueItem in
-                                    HStack {
-                                        Text(valueItem.value)
-                                            .font(.subheadline)
-                                            .lineLimit(1)
+                                let summary = EventDataValueSummary(values: values)
+                                ForEach(summary.values) { valueItem in
+                                    valueRow(valueItem.value, count: valueItem.total)
+                                    Divider()
+                                }
 
-                                        Spacer()
+                                if summary.others > 0 {
+                                    valueRow(String(localized: "events.detail.others"), count: summary.others, isSecondary: true)
+                                    Divider()
+                                }
 
-                                        Text("\(valueItem.total)")
-                                            .font(.subheadline)
-                                            .fontWeight(.medium)
-                                            .foregroundStyle(.secondary)
-                                    }
-
-                                    if valueItem.id != values.last?.id {
-                                        Divider()
-                                    }
+                                HStack {
+                                    Text(String(localized: "events.detail.total"))
+                                        .font(.subheadline)
+                                        .fontWeight(.semibold)
+                                    Spacer()
+                                    Text("\(summary.total)")
+                                        .font(.subheadline)
+                                        .fontWeight(.semibold)
+                                        .monospacedDigit()
                                 }
                             } else {
                                 Text(String(localized: "events.detail.noProperties"))
@@ -349,6 +352,26 @@ struct EventDetailView: View {
                     .padding(.horizontal)
                 }
             }
+        }
+    }
+}
+
+private extension EventDetailView {
+    func valueRow(_ label: String, count: Int, isSecondary: Bool = false) -> some View {
+        HStack {
+            Text(label)
+                .font(.subheadline)
+                .italic(isSecondary)
+                .foregroundStyle(isSecondary ? .secondary : .primary)
+                .lineLimit(1)
+
+            Spacer()
+
+            Text("\(count)")
+                .font(.subheadline)
+                .fontWeight(.medium)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
         }
     }
 }

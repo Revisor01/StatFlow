@@ -834,3 +834,37 @@
 "login.selfhosted.useApiKey" = "Stattdessen API-Schlüssel verwenden";
 "login.selfhosted.usePassword" = "Stattdessen Benutzername und Passwort verwenden";
 "login.selfhosted.apiKey.help" = "Den Schlüssel legst du in Umami unter Einstellungen → API-Schlüssel an. Er umgeht die Bestätigung in zwei Schritten und läuft nicht ab. Setzt Umami 3.4 voraus.";
+
+// MARK: - Funnel- und Zielauswertung (Umami ab 3.5.1)
+"conversion.summary.title" = "Konversion";
+"conversion.summary.ofVisitors %lld %lld" = "%1$lld von %2$lld Besucher*innen";
+"conversion.chart.title" = "Konversion im Zeitverlauf";
+"conversion.chart.subtitle" = "Eingestiegene Besuche und davon konvertierte";
+"conversion.chart.empty" = "Für diesen Zeitraum gibt es keinen Verlauf.";
+"conversion.chart.entered" = "Eingestiegen";
+"conversion.chart.converted" = "Konvertiert";
+"conversion.axis.time" = "Zeit";
+"conversion.times.title" = "Zeit zwischen den Schritten";
+"conversion.times.subtitle" = "Median je Besuch";
+"conversion.times.total" = "Erster bis letzter Schritt";
+"conversion.times.none" = "Keine Daten";
+"conversion.times.step %lld" = "Schritt %lld";
+"conversion.breakdown.title" = "Aufschlüsselung";
+"conversion.breakdown.subtitle" = "Nach Merkmal beim Einstieg";
+"conversion.breakdown.empty" = "Für dieses Merkmal gibt es keine Daten.";
+"conversion.breakdown.unknown" = "Unbekannt";
+"conversion.breakdown.device" = "Gerät";
+"conversion.breakdown.browser" = "Browser";
+"conversion.breakdown.os" = "System";
+"conversion.breakdown.country" = "Land";
+"conversion.strict.title" = "Strenge Reihenfolge";
+"conversion.strict.description" = "Jeder Schritt muss der unmittelbar nächste Seitenaufruf oder das nächste Ereignis sein.";
+"conversion.strict.savedOn" = "Verlauf, Zeiten und Aufschlüsselung zählen wie der gespeicherte Funnel mit strenger Reihenfolge.";
+"conversion.strict.savedOff" = "Verlauf, Zeiten und Aufschlüsselung zählen wie der gespeicherte Funnel ohne strenge Reihenfolge.";
+"conversion.goal.typePath" = "Seite";
+"conversion.goal.typeEvent" = "Ereignis";
+"conversion.goal.completions" = "Erreicht insgesamt";
+"conversion.goal.medianTime" = "Zeit bis zum Ziel (Median)";
+"events.detail.others" = "Sonstige";
+"events.detail.total" = "Gesamt";
+"webvitals.noMeasurement" = "Keine Messung";

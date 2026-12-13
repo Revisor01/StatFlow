@@ -19,11 +19,20 @@ ersten Store-Veröffentlichung.
 ### Hinzugefügt
 
 - In den Einstellungen führt „Rezension schreiben“ direkt zur Bewertungsseite von StatsFlow im App Store.
+- Funnels zeigen ab Umami 3.5.1 die Konversion im Zeitverlauf, die Zeit zwischen den Schritten und eine Aufschlüsselung nach Gerät, Browser, System oder Land.
+- Ein Schalter „Strenge Reihenfolge“ zählt einen Funnel so, dass jeder Schritt unmittelbar folgen muss; er steht zu Beginn so, wie der Funnel in Umami gespeichert ist.
+- Über jedem Funnel steht eine Zusammenfassung der Konversion.
+- Ziele lassen sich antippen und zeigen ab Umami 3.5.1 eine Zusammenfassung mit Zeit bis zum Ziel, den Verlauf und eine Aufschlüsselung.
+- Bei Ereigniseigenschaften steht die Gesamtsumme; liefert Umami nicht alle Werte, erscheint der Rest als „Sonstige“.
 
 ### Geändert
 
 - Statt der einmaligen Erinnerung bittet StatsFlow jetzt bei jeder fünften Öffnung abwechselnd um Unterstützung oder um eine Bewertung, nur in der Website-Übersicht und nie mitten in einer Website, einem Formular oder der Anmeldung; wer schon unterstützt hat, wird nur noch um eine Bewertung gebeten.
 - Unterstützung und Rezension stehen jetzt ganz oben in den Einstellungen.
+
+### Behoben
+
+- Bei den Ladezeiten erscheinen Tage und Seiten ohne Messung nicht mehr als 0 ms: Im Verlauf bleibt eine Lücke, in der Seitenliste steht „Keine Messung“ am Ende.
 
 ## [2.3.0] – 2026-11-17
 

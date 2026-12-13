@@ -113,7 +113,8 @@ class ReportsViewModel: ObservableObject {
         await task.value
     }
 
-    func loadFunnelReport(report: Report, dateRange: DateRange) async {
+    /// `strict` nur übergeben, wenn der Server es kennt; `nil` lässt die Anfrage wie bisher.
+    func loadFunnelReport(report: Report, dateRange: DateRange, strict: Bool? = nil) async {
         loadingTask?.cancel()
         let task = Task {
             isLoading = true
@@ -127,7 +128,8 @@ class ReportsViewModel: ObservableObject {
                     websiteId: websiteId,
                     dateRange: dateRange,
                     steps: steps,
-                    window: window
+                    window: window,
+                    strict: strict
                 )
                 guard !Task.isCancelled else { return }
                 funnelData = result
@@ -212,7 +214,8 @@ class ReportsViewModel: ObservableObject {
                             value: goalValue,
                             name: report.name,
                             goal: result.total,
-                            result: result.num
+                            result: result.num,
+                            report: report
                         )
                         goalData.append(item)
                     } catch {

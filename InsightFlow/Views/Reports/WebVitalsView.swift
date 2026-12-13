@@ -269,7 +269,8 @@ struct WebVitalsView: View {
                             AreaMark(
                                 x: .value("Datum", point.date),
                                 yStart: .value("p50", point.p50),
-                                yEnd: .value("p95", point.p95)
+                                yEnd: .value("p95", point.p95),
+                                series: .value("Abschnitt", point.segment)
                             )
                             .foregroundStyle(.blue.opacity(0.12))
                             .interpolationMethod(.catmullRom)
@@ -278,7 +279,8 @@ struct WebVitalsView: View {
                         ForEach(points) { point in
                             LineMark(
                                 x: .value("Datum", point.date),
-                                y: .value("p75", point.p75)
+                                y: .value("p75", point.p75),
+                                series: .value("Abschnitt", point.segment)
                             )
                             .foregroundStyle(metric.rating(for: point.p75).color)
                             .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
@@ -358,16 +360,26 @@ struct WebVitalsView: View {
                                 .truncationMode(.middle)
                                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(viewModel.selectedMetric.rating(for: page.p75).color)
-                                    .frame(width: 7, height: 7)
+                            Group {
+                                if page.hasMeasurement {
+                                    HStack(spacing: 6) {
+                                        Circle()
+                                            .fill(viewModel.selectedMetric.rating(for: page.p75).color)
+                                            .frame(width: 7, height: 7)
 
-                                Text(viewModel.selectedMetric.formattedValue(page.p75))
-                                    .font(.caption)
-                                    .fontWeight(.medium)
-                                    .monospacedDigit()
-                                    .foregroundStyle(viewModel.selectedMetric.rating(for: page.p75).color)
+                                        Text(viewModel.selectedMetric.formattedValue(page.p75))
+                                            .font(.caption)
+                                            .fontWeight(.medium)
+                                            .monospacedDigit()
+                                            .foregroundStyle(viewModel.selectedMetric.rating(for: page.p75).color)
+                                    }
+                                } else {
+                                    Text(String(localized: "webvitals.noMeasurement"))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
+                                }
                             }
                             .frame(width: 80, alignment: .trailing)
                         }
