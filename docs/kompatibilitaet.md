@@ -79,16 +79,47 @@ die Zahlen an einigen Stellen:
   Servers.
 - **Trichter.** Ein Seitenschritt zählt nur noch Seitenaufrufe, ein
   Ereignisschritt nur noch Ereignisse. Neu ist der Parameter `strict` (jeder
-  Schritt muss unmittelbar folgen). Die App sendet ihn nicht; ohne ihn zählt
-  der Server wie mit `strict=false`. Ein Trichter, der in der Weboberfläche
-  mit strenger Reihenfolge ausgewertet wird, kann dort daher kleinere Zahlen
-  zeigen als in der App.
+  Schritt muss unmittelbar folgen); ohne ihn zählt der Server wie mit
+  `strict=false`.
 - **Ereignisdaten.** `event-data/values` liefert zusätzlich `grandTotal`, die
-  Summe vor der Begrenzung auf 100 Werte. Die App zeigt weiter die einzelnen
-  Werte.
+  Summe vor der Begrenzung auf 100 Werte.
 - **Ladezeiten.** Für Tage oder Seiten ohne Messung stehen in
-  `performance/chart` und `performance/metrics` `null`-Werte; die App zeigt
-  dort 0.
+  `performance/chart` und `performance/metrics` `null`-Werte, in
+  `performance/metrics` mit `count` 0.
+
+### Was die App ab 3.5.1 nutzt
+
+Geprüft gegen die eigene Instanz am 13.12.2026.
+
+| Ansicht | Route | Parameter |
+|---|---|---|
+| Funnel: Konversion im Zeitverlauf | `GET /api/websites/{id}/funnels/{funnelId}/chart` | `startAt`, `endAt`, `timezone`, `unit`, Filter |
+| Funnel: Zeit zwischen den Schritten | `GET /api/websites/{id}/funnels/{funnelId}/times` | `startAt`, `endAt`, `timezone`, Filter |
+| Funnel: Aufschlüsselung | `GET /api/websites/{id}/funnels/{funnelId}/breakdown` | dazu `field` = `device`, `browser`, `os` oder `country` |
+| Funnel: strenge Reihenfolge | `GET /api/websites/{id}/funnels/stats` | `strict=true` |
+| Ziel: Zusammenfassung | `GET /api/websites/{id}/goals/{goalId}/summary` | `startAt`, `endAt`, `timezone`, Filter |
+| Ziel: Verlauf | `GET /api/websites/{id}/goals/{goalId}/chart` | dazu `unit` |
+| Ziel: Aufschlüsselung | `GET /api/websites/{id}/goals/{goalId}/breakdown` | dazu `field` |
+
+- **Erkennung.** Die Routen gibt es erst ab 3.5.1. Antwortet ein Server darauf
+  mit 404 ohne JSON (die Route fehlt), merkt sich die App das für diesen Server
+  und zeigt Funnels und Ziele wie bisher; ein 404 mit JSON betrifft nur das
+  einzelne Objekt. Plausible ist nicht betroffen.
+- **Strenge Reihenfolge.** Der Schalter erscheint nur, wenn die neuen Routen
+  antworten. Er steht zu Beginn so, wie der Funnel gespeichert ist (ohne
+  Angabe aus) und wirkt auf die Schritte. Verlauf, Zeiten und Aufschlüsselung
+  rechnet Umami immer mit der gespeicherten Einstellung; weicht der Schalter
+  davon ab, sagt die App das unter den Karten.
+- **Zeiten.** `times` liefert ganze Sekunden als Median, `null` heißt: keine
+  Sitzung hat den Schritt erreicht. Die App zeigt dann „Keine Daten“.
+- **Zeitstempel.** `t` in `chart` steht in der gesendeten Zeitzone, trägt aber
+  ein `Z`; die App liest ihn als Ortszeit.
+- **Ereignisdaten.** Mit `grandTotal` zeigt die App die Gesamtsumme und den Rest
+  jenseits der gelieferten Werte als „Sonstige“. Ältere Server liefern das Feld
+  nicht; dann ist die Summe die der gelieferten Werte.
+- **Ladezeiten.** `null` gilt als „keine Messung“: im Verlauf bleibt eine
+  Lücke, in der Seitenliste steht „Keine Messung“ statt 0 ms, und solche
+  Einträge stehen hinten.
 
 ### Umami Cloud
 
