@@ -3,13 +3,13 @@ import SwiftUI
 /// Ein gespeichertes Ziel mit Zusammenfassung; Verlauf und Aufschlüsselung ab Umami 3.5.1.
 struct GoalDetailView: View {
     let website: Website
-    let dateRange: DateRange
+    @ObservedObject private var dateRangeStore = DateRangeStore.shared
+    private var dateRange: DateRange { dateRangeStore.range }
 
     @StateObject private var viewModel: GoalDetailViewModel
 
-    init(website: Website, goal: Report, dateRange: DateRange) {
+    init(website: Website, goal: Report) {
         self.website = website
-        self.dateRange = dateRange
         _viewModel = StateObject(wrappedValue: GoalDetailViewModel(websiteId: website.id, goal: goal))
     }
 
@@ -62,7 +62,13 @@ struct GoalDetailView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(viewModel.goal.name)
         .navigationBarTitleDisplayMode(.inline)
-        .task {
+        .safeAreaInset(edge: .top) {
+            DateRangeBar(selection: $dateRangeStore.range)
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                .background(Color(.systemGroupedBackground))
+        }
+        .task(id: dateRange) {
             await viewModel.load(dateRange: dateRange)
         }
         .onChange(of: viewModel.breakdownField) {

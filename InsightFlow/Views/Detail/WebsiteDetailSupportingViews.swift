@@ -265,6 +265,61 @@ struct LegendItem: View {
     }
 }
 
+/// Zeitraum-Knöpfe samt eigenem Zeitraum, schreiben direkt in den gemeinsamen Zeitraum.
+struct DateRangeBar: View {
+    @Binding var selection: DateRange
+
+    @State private var showCustomPicker = false
+    @State private var customStart = Calendar.current.date(byAdding: .day, value: -7, to: Date()) ?? Date()
+    @State private var customEnd = Date()
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(DateRange.allCases, id: \.preset) { range in
+                    DateRangeChip(
+                        title: range.displayName,
+                        isSelected: selection.preset == range.preset
+                    ) {
+                        withAnimation(.spring(duration: 0.3)) {
+                            selection = range
+                        }
+                    }
+                }
+
+                DateRangeChip(
+                    title: selection.preset == .custom ? selection.displayName : String(localized: "daterange.custom"),
+                    isSelected: selection.preset == .custom
+                ) {
+                    if let start = selection.customStart, let end = selection.customEnd {
+                        customStart = start
+                        customEnd = end
+                    }
+                    showCustomPicker = true
+                }
+            }
+            .padding(.horizontal, 4)
+            .padding(.trailing, 20)
+        }
+        .mask(
+            HStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 30)
+            }
+        )
+        .sheet(isPresented: $showCustomPicker) {
+            CustomDateRangePicker(startDate: $customStart, endDate: $customEnd) {
+                withAnimation(.spring(duration: 0.3)) {
+                    selection = .custom(start: customStart, end: customEnd)
+                }
+                showCustomPicker = false
+            }
+            .presentationDetents([.medium])
+        }
+    }
+}
+
 struct CustomDateRangePicker: View {
     @Binding var startDate: Date
     @Binding var endDate: Date

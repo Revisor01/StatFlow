@@ -4,7 +4,8 @@ struct ReportsHubView: View {
     let website: Website
 
     @StateObject private var viewModel: ReportsViewModel
-    @State private var selectedDateRange: DateRange = .thisMonth
+    @ObservedObject private var dateRangeStore = DateRangeStore.shared
+    private var selectedDateRange: DateRange { dateRangeStore.range }
 
     init(website: Website) {
         self.website = website
@@ -50,6 +51,8 @@ struct ReportsHubView: View {
                 if isPlausible {
                     unsupportedCard
                 } else {
+                    DateRangeBar(selection: $dateRangeStore.range)
+
                     if viewModel.isOffline {
                         offlineBanner
                             .padding(.horizontal)
@@ -74,10 +77,7 @@ struct ReportsHubView: View {
     private var reportGrid: some View {
         LazyVGrid(columns: columns, spacing: 16) {
             NavigationLink {
-                FunnelReportView(
-                    website: website,
-                    dateRange: selectedDateRange
-                )
+                FunnelReportView(website: website)
             } label: {
                 ReportCategoryCard(
                     icon: "chart.bar.doc.horizontal",
@@ -89,7 +89,7 @@ struct ReportsHubView: View {
             .buttonStyle(.plain)
 
             NavigationLink {
-                UTMReportView(website: website, dateRange: selectedDateRange)
+                UTMReportView(website: website)
             } label: {
                 ReportCategoryCard(
                     icon: "link.badge.plus",
@@ -101,10 +101,7 @@ struct ReportsHubView: View {
             .buttonStyle(.plain)
 
             NavigationLink {
-                GoalReportView(
-                    website: website,
-                    dateRange: selectedDateRange
-                )
+                GoalReportView(website: website)
             } label: {
                 ReportCategoryCard(
                     icon: "target",
@@ -116,7 +113,7 @@ struct ReportsHubView: View {
             .buttonStyle(.plain)
 
             NavigationLink {
-                AttributionReportView(website: website, dateRange: selectedDateRange)
+                AttributionReportView(website: website)
             } label: {
                 ReportCategoryCard(
                     icon: "point.3.filled.connected.trianglepath.dotted",

@@ -11,11 +11,11 @@ struct SessionsView: View {
     @StateObject private var viewModel: SessionsViewModel
     @StateObject private var journeyViewModel: JourneyViewModel
     @State private var selectedSession: Session?
-    @AppStorage("sessions.dateRangePreset") private var storedPreset: String = DateRangePreset.thisWeek.rawValue
+    @ObservedObject private var dateRangeStore = DateRangeStore.shared
     @State private var selectedTab: SessionsTab = .journeys
 
     private var selectedDateRange: DateRange {
-        DateRange(preset: DateRangePreset(rawValue: storedPreset) ?? .thisWeek)
+        dateRangeStore.range
     }
 
     init(website: Website) {
@@ -72,7 +72,7 @@ struct SessionsView: View {
         .task {
             await journeyViewModel.loadJourneys(dateRange: selectedDateRange)
         }
-        .onChange(of: storedPreset) { _, _ in
+        .onChange(of: selectedDateRange) { _, _ in
             let newValue = selectedDateRange
             Task {
                 if selectedTab == .journeys {
@@ -181,31 +181,7 @@ struct SessionsView: View {
     }
 
     private var dateRangePicker: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(DateRange.allCases, id: \.preset) { range in
-                    Button {
-                        withAnimation(.spring(duration: 0.3)) {
-                            storedPreset = range.preset.rawValue
-                        }
-                    } label: {
-                        Text(range.displayName)
-                            .font(.subheadline)
-                            .fontWeight(selectedDateRange.preset == range.preset ? .semibold : .regular)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(selectedDateRange.preset == range.preset ? Color.primary : .clear)
-                            .foregroundColor(selectedDateRange.preset == range.preset ? Color(.systemBackground) : .primary)
-                            .clipShape(Capsule())
-                            .overlay(
-                                Capsule()
-                                    .stroke(selectedDateRange.preset == range.preset ? .clear : .secondary.opacity(0.3), lineWidth: 1)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
+        DateRangeBar(selection: $dateRangeStore.range)
     }
 }
 

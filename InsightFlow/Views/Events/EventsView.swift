@@ -6,11 +6,11 @@ struct EventsView: View {
     let website: Website
 
     @StateObject private var viewModel: EventsViewModel
-    @AppStorage("events.dateRangePreset") private var storedPreset: String = DateRangePreset.thisWeek.rawValue
+    @ObservedObject private var dateRangeStore = DateRangeStore.shared
     @State private var selectedEvent: AnalyticsMetricItem?
 
     private var selectedDateRange: DateRange {
-        DateRange(preset: DateRangePreset(rawValue: storedPreset) ?? .thisWeek)
+        dateRangeStore.range
     }
 
     init(website: Website) {
@@ -78,7 +78,7 @@ struct EventsView: View {
         .task {
             await viewModel.loadEvents(dateRange: selectedDateRange)
         }
-        .onChange(of: storedPreset) { _, _ in
+        .onChange(of: selectedDateRange) { _, _ in
             Task {
                 await viewModel.loadEvents(dateRange: selectedDateRange)
             }
@@ -104,31 +104,7 @@ struct EventsView: View {
     }
 
     private var dateRangePicker: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(DateRange.allCases, id: \.preset) { range in
-                    Button {
-                        withAnimation(.spring(duration: 0.3)) {
-                            storedPreset = range.preset.rawValue
-                        }
-                    } label: {
-                        Text(range.displayName)
-                            .font(.subheadline)
-                            .fontWeight(selectedDateRange.preset == range.preset ? .semibold : .regular)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(selectedDateRange.preset == range.preset ? Color.primary : .clear)
-                            .foregroundColor(selectedDateRange.preset == range.preset ? Color(.systemBackground) : .primary)
-                            .clipShape(Capsule())
-                            .overlay(
-                                Capsule()
-                                    .stroke(selectedDateRange.preset == range.preset ? .clear : .secondary.opacity(0.3), lineWidth: 1)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
+        DateRangeBar(selection: $dateRangeStore.range)
     }
 
     @ViewBuilder

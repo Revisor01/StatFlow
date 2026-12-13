@@ -4,11 +4,10 @@ struct PagesView: View {
     let website: Website
 
     @StateObject private var viewModel: PagesViewModel
-    // Persist the chosen preset so the filter is remembered across visits.
-    @AppStorage("pages.dateRangePreset") private var storedPreset: String = DateRangePreset.thisWeek.rawValue
+        @ObservedObject private var dateRangeStore = DateRangeStore.shared
 
     private var selectedDateRange: DateRange {
-        DateRange(preset: DateRangePreset(rawValue: storedPreset) ?? .thisWeek)
+        dateRangeStore.range
     }
 
     init(website: Website) {
@@ -38,7 +37,7 @@ struct PagesView: View {
                 Menu {
                     ForEach(DateRange.allCases, id: \.preset) { range in
                         Button {
-                            storedPreset = range.preset.rawValue
+                            dateRangeStore.range = range
                         } label: {
                             if selectedDateRange.preset == range.preset {
                                 Label(range.displayName, systemImage: "checkmark")
@@ -56,7 +55,7 @@ struct PagesView: View {
         .task {
             await viewModel.loadData(dateRange: selectedDateRange)
         }
-        .onChange(of: storedPreset) { _, _ in
+        .onChange(of: selectedDateRange) { _, _ in
             Task {
                 await viewModel.loadData(dateRange: selectedDateRange)
             }

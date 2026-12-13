@@ -40,6 +40,8 @@ class WebsiteDetailViewModel: ObservableObject {
     @Published var error: String?
     private var loadingTask: Task<Void, Never>?
     private let cache: AnalyticsCacheService
+    /// Zeitraum der angezeigten Kennzahlen und Kurven, gegen Werte des vorigen Zeitraums.
+    private(set) var shownRangeId: String?
 
     init(websiteId: String, domain: String = "", account: AnalyticsAccount? = nil, cache: AnalyticsCacheService = .shared) {
         self.websiteId = websiteId
@@ -61,6 +63,8 @@ class WebsiteDetailViewModel: ObservableObject {
                     isLoading = false
                 }
             }
+
+            showCachedValues(for: dateRange)
 
             // Provider vor dem Laden auf das besitzende Konto stellen.
             await ensureProviderConfigured()
@@ -92,6 +96,31 @@ class WebsiteDetailViewModel: ObservableObject {
         await task.value
     }
 
+    /// Beim Zeitraumwechsel Kennzahlen und Kurven aus dem Cache des neuen Zeitraums, sonst leer.
+    /// Sonst zeichnet das Diagramm Stundenwerte des Vortags in Tagesbalken, gestapelt auf einen Tag.
+    func showCachedValues(for dateRange: DateRange) {
+        let rangeId = dateRange.cacheId
+        guard rangeId != shownRangeId else { return }
+        shownRangeId = rangeId
+
+        if !cohortNeedsUpdate, let cached = cache.loadStats(websiteId: websiteId, dateRangeId: rangeId) {
+            let cachedStats = cached.data.toAnalyticsStats().toWebsiteStats()
+            stats = cachedStats
+            totalVisitors = cachedStats.visitors.value
+        } else {
+            stats = nil
+            totalVisitors = 0
+        }
+
+        if !cohortNeedsUpdate, let cached = cache.loadChart(websiteId: websiteId, dateRangeId: rangeId) {
+            pageviewsData = cached.data.pageviews
+            sessionsData = cached.data.visitors
+        } else {
+            pageviewsData = []
+            sessionsData = []
+        }
+    }
+
     /// Konfiguriert den Provider für das besitzende Konto, falls nötig.
     private func ensureProviderConfigured() async {
         guard let account else { return }
@@ -109,11 +138,11 @@ class WebsiteDetailViewModel: ObservableObject {
     }
 
     /// Zeiträume, die still vorgeladen werden, damit die Chips sofort stimmen.
-    private static let prefetchPresets: [DateRangePreset] = [.today, .yesterday, .thisWeek, .last7Days]
+    private static let prefetchPresets: [DateRangePreset] = DateRange.allCases.map(\.preset)
 
     private var prefetchTask: Task<Void, Never>?
 
-    /// Lädt die Hero-Stats der übrigen Zeiträume still in den Cache.
+    /// Lädt Kennzahlen und Kurven der übrigen Zeiträume still in den Cache.
     func prefetchOtherRanges(except current: DateRange) {
         prefetchTask?.cancel()
         prefetchTask = Task { [weak self] in
@@ -124,9 +153,23 @@ class WebsiteDetailViewModel: ObservableObject {
                 if Task.isCancelled { return }
                 let range = DateRange(preset: preset)
                 do {
-                    let analyticsStats = try await provider.getAnalyticsStats(websiteId: self.websiteId, dateRange: range)
+                    async let statsTask = provider.getAnalyticsStats(websiteId: self.websiteId, dateRange: range)
+                    async let pageviewTask = provider.getPageviewsData(websiteId: self.websiteId, dateRange: range)
+                    async let visitorTask = provider.getVisitorsData(websiteId: self.websiteId, dateRange: range)
+                    let (analyticsStats, pageviewData, visitorData) = try await (statsTask, pageviewTask, visitorTask)
                     if Task.isCancelled { return }
-                    self.cache.saveStats(CachedStats(from: analyticsStats), websiteId: self.websiteId, dateRangeId: preset.rawValue)
+                    self.cache.saveStats(CachedStats(from: analyticsStats), websiteId: self.websiteId, dateRangeId: range.cacheId)
+                    let chart = CachedChart(
+                        pageviews: self.fillMissingTimeSlots(
+                            data: pageviewData.map { TimeSeriesPoint(x: DateFormatters.iso8601.string(from: $0.date), y: $0.value) },
+                            dateRange: range
+                        ),
+                        visitors: self.fillMissingTimeSlots(
+                            data: visitorData.map { TimeSeriesPoint(x: DateFormatters.iso8601.string(from: $0.date), y: $0.value) },
+                            dateRange: range
+                        )
+                    )
+                    self.cache.saveChart(chart, websiteId: self.websiteId, dateRangeId: range.cacheId)
                 } catch {
                     // Vorladen ist best-effort — Fehler still ignorieren.
                 }
@@ -163,7 +206,7 @@ class WebsiteDetailViewModel: ObservableObject {
 
     private func loadStats(dateRange: DateRange) async {
         guard let provider = AnalyticsManager.shared.currentProvider else { return }
-        let dateRangeId = dateRange.preset.rawValue
+        let dateRangeId = dateRange.cacheId
 
         // Cache-first, danach still revalidieren.
         if !cohortNeedsUpdate, let cached = cache.loadStats(websiteId: websiteId, dateRangeId: dateRangeId) {
@@ -225,7 +268,7 @@ class WebsiteDetailViewModel: ObservableObject {
 
     private func loadPageviews(dateRange: DateRange) async {
         guard let provider = AnalyticsManager.shared.currentProvider else { return }
-        let dateRangeId = dateRange.preset.rawValue
+        let dateRangeId = dateRange.cacheId
 
         // Cache-first wie bei loadStats, danach still revalidieren.
         if !cohortNeedsUpdate, let cached = cache.loadChart(websiteId: websiteId, dateRangeId: dateRangeId) {

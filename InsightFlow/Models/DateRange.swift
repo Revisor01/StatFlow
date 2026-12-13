@@ -59,6 +59,12 @@ struct DateRange: Equatable, Sendable {
         DateRange(preset: .custom, customStart: start, customEnd: end)
     }
 
+    /// Cache-Schlüssel; eigene Zeiträume tragen ihre Daten, sonst teilen sich alle einen Eintrag.
+    var cacheId: String {
+        guard preset == .custom, let start = customStart, let end = customEnd else { return preset.rawValue }
+        return "custom_\(Int(start.timeIntervalSince1970))_\(Int(end.timeIntervalSince1970))"
+    }
+
     var displayName: String {
         if preset == .custom, let start = customStart, let end = customEnd {
             let formatter = DateFormatter()

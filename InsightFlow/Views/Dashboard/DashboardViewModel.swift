@@ -22,6 +22,8 @@ class DashboardViewModel: ObservableObject {
     private let plausibleAPI: PlausibleAPI
     private let cache: AnalyticsCacheService
     private var currentDateRange: DateRange = .today
+    /// Zeitraum der angezeigten Kennzahlen und Kurven, gegen Werte des vorigen Zeitraums.
+    private(set) var shownRangeId: String?
 
     /// Sortierte Websites basierend auf gespeicherter Reihenfolge
     var sortedWebsites: [Website] {
@@ -83,6 +85,7 @@ class DashboardViewModel: ObservableObject {
     func loadAllAccountsData(dateRange: DateRange, accounts: [AnalyticsAccount], silent: Bool = false) async -> [String: AnalyticsAccount] {
         if !silent { isLoading = true }
         currentDateRange = dateRange
+        showCachedValues(for: dateRange)
         isOffline = false
 
         let originalAccount = AccountManager.shared.activeAccount
@@ -153,6 +156,7 @@ class DashboardViewModel: ObservableObject {
             }
             if !silent { isLoading = true }
             currentDateRange = dateRange
+            showCachedValues(for: dateRange)
             isOffline = false
             offlineCacheDate = nil
             defer { if !Task.isCancelled && !silent { isLoading = false } }
@@ -213,6 +217,61 @@ class DashboardViewModel: ObservableObject {
         await task.value
     }
 
+    /// Zeitraumwechsel: die Websites bleiben, nur Kennzahlen und Kurven werden neu geladen.
+    func changeDateRange(_ dateRange: DateRange) async {
+        guard !websites.isEmpty else {
+            await loadData(dateRange: dateRange)
+            return
+        }
+        loadingTask?.cancel()
+        let task = Task {
+            currentDateRange = dateRange
+            showCachedValues(for: dateRange)
+
+            let usedBatch = await loadSparklinesBatched(dateRange: dateRange)
+            guard !Task.isCancelled else { return }
+
+            await withTaskGroup(of: Void.self) { group in
+                for website in websites {
+                    group.addTask {
+                        await self.loadWebsiteData(website, dateRange: dateRange, skipSparkline: usedBatch)
+                    }
+                }
+            }
+        }
+        loadingTask = task
+        await task.value
+    }
+
+    /// Beim Zeitraumwechsel Werte aus dem Cache des neuen Zeitraums, sonst leer.
+    /// Sonst zeichnet die Karte Stundenwerte des vorigen Zeitraums in Tagesbalken, gestapelt auf einen Tag.
+    func showCachedValues(for dateRange: DateRange) {
+        let rangeId = dateRange.cacheId
+        guard rangeId != shownRangeId else { return }
+        shownRangeId = rangeId
+
+        var newStats: [String: WebsiteStats] = [:]
+        var newSparklines: [String: [TimeSeriesPoint]] = [:]
+        for website in websites {
+            if let cached = cache.loadStats(websiteId: website.id, dateRangeId: rangeId) {
+                newStats[website.id] = cached.data.toAnalyticsStats().toWebsiteStats()
+            }
+            if let cached = cache.loadSparkline(websiteId: website.id, dateRangeId: rangeId) {
+                let points = cached.data.toAnalyticsChartPoints().map { point in
+                    TimeSeriesPoint(x: DateFormatters.iso8601.string(from: point.date), y: point.value)
+                }
+                newSparklines[website.id] = fillMissingTimeSlots(data: points, dateRange: dateRange)
+            }
+        }
+        stats = newStats
+        sparklineData = newSparklines
+    }
+
+    /// true, solange `dateRange` noch der gewählte Zeitraum ist; späte Antworten eines alten Zeitraums fallen weg.
+    private func isCurrent(_ dateRange: DateRange) -> Bool {
+        currentDateRange.cacheId == dateRange.cacheId
+    }
+
     /// Lädt Daten aus dem lokalen Cache (nur als Offline-Fallback, max 24h alt)
     private func loadFromCache(dateRange: DateRange) {
         let websitesKey = "websites_\(currentAccountId)"
@@ -230,7 +289,7 @@ class DashboardViewModel: ObservableObject {
 
         // Lade gecachte Stats und Sparklines für sofortige Anzeige
         for website in websites {
-            let dateRangeId = dateRange.preset.rawValue
+            let dateRangeId = dateRange.cacheId
 
             if let cachedStats = cache.loadStats(websiteId: website.id, dateRangeId: dateRangeId) {
                 stats[website.id] = cachedStats.data.toAnalyticsStats().toWebsiteStats()
@@ -250,11 +309,11 @@ class DashboardViewModel: ObservableObject {
     }
 
     /// Zeiträume, die still vorgeladen werden, damit der Wechsel sofort stimmt.
-    private static let prefetchPresets: [DateRangePreset] = [.today, .yesterday, .thisWeek, .last7Days]
+    private static let prefetchPresets: [DateRangePreset] = DateRange.allCases.map(\.preset)
 
     private var prefetchTask: Task<Void, Never>?
 
-    /// Lädt die übrigen Zeiträume still in den Cache, ohne @Published-Werte, nur bei einem Konto.
+    /// Lädt Kennzahlen und Kurven der übrigen Zeiträume still in den Cache, ohne @Published-Werte, nur bei einem Konto.
     func prefetchOtherRanges(except current: DateRange) {
         prefetchTask?.cancel()
         let websiteIds = websites.map { $0.id }
@@ -269,7 +328,45 @@ class DashboardViewModel: ObservableObject {
                         group.addTask { await self.prefetchStats(for: websiteId, dateRange: range) }
                     }
                 }
+                if Task.isCancelled { return }
+                await self.prefetchSparklines(for: websiteIds, dateRange: range)
             }
+        }
+    }
+
+    /// Kurven eines Zeitraums still in den Cache, ab Umami 3.3 in einer Anfrage, sonst je Website.
+    private func prefetchSparklines(for websiteIds: [String], dateRange: DateRange) async {
+        let dateRangeId = dateRange.cacheId
+        if !isPlausible,
+           let batch = try? await umamiAPI.getWebsiteListCharts(websiteIds: websiteIds, dateRange: dateRange),
+           batch.honoredUnit, !batch.charts.isEmpty {
+            if Task.isCancelled { return }
+            for (websiteId, points) in batch.charts {
+                cache.saveSparkline(points.sorted { $0.date < $1.date }.toCached(), websiteId: websiteId, dateRangeId: dateRangeId)
+            }
+            return
+        }
+
+        await withTaskGroup(of: Void.self) { group in
+            for websiteId in websiteIds {
+                group.addTask { await self.prefetchSparkline(for: websiteId, dateRange: dateRange) }
+            }
+        }
+    }
+
+    private func prefetchSparkline(for websiteId: String, dateRange: DateRange) async {
+        do {
+            let chartPoints: [AnalyticsChartPoint]
+            if isPlausible {
+                chartPoints = try await plausibleAPI.getPageviewsData(websiteId: websiteId, dateRange: dateRange)
+            } else {
+                let pageviews = try await umamiAPI.getPageviews(websiteId: websiteId, dateRange: dateRange)
+                chartPoints = pageviews.pageviews.map { AnalyticsChartPoint(date: $0.date, value: $0.value) }
+            }
+            if Task.isCancelled { return }
+            cache.saveSparkline(chartPoints.toCached(), websiteId: websiteId, dateRangeId: dateRange.cacheId)
+        } catch {
+            // Vorladen ist best-effort — Fehler still ignorieren.
         }
     }
 
@@ -289,7 +386,7 @@ class DashboardViewModel: ObservableObject {
                 )
             }
             if Task.isCancelled { return }
-            cache.saveStats(CachedStats(from: analyticsStats), websiteId: websiteId, dateRangeId: dateRange.preset.rawValue)
+            cache.saveStats(CachedStats(from: analyticsStats), websiteId: websiteId, dateRangeId: dateRange.cacheId)
         } catch {
             // Vorladen ist best-effort — Fehler still ignorieren.
         }
@@ -343,7 +440,7 @@ class DashboardViewModel: ObservableObject {
                 websiteIds: websites.map { $0.id },
                 dateRange: dateRange
             )
-            guard !Task.isCancelled else { return false }
+            guard !Task.isCancelled, isCurrent(dateRange) else { return false }
             guard !batch.charts.isEmpty else { return false }
 
             // Ohne passende Auflösung wären die Werte falsch — lieber einzeln laden.
@@ -352,7 +449,7 @@ class DashboardViewModel: ObservableObject {
                 return false
             }
 
-            let dateRangeId = dateRange.preset.rawValue
+            let dateRangeId = dateRange.cacheId
 
             for (websiteId, points) in batch.charts {
                 let sorted = points.sorted { $0.date < $1.date }
@@ -376,10 +473,10 @@ class DashboardViewModel: ObservableObject {
     }
 
     private func loadStats(for websiteId: String, dateRange: DateRange) async {
-        let dateRangeId = dateRange.preset.rawValue
+        let dateRangeId = dateRange.cacheId
 
         // Cache-first, damit der Wert beim Zeitraumwechsel nicht springt.
-        if let cached = cache.loadStats(websiteId: websiteId, dateRangeId: dateRangeId) {
+        if isCurrent(dateRange), let cached = cache.loadStats(websiteId: websiteId, dateRangeId: dateRangeId) {
             let cachedStats = cached.data.toAnalyticsStats().toWebsiteStats()
             if stats[websiteId] != cachedStats {
                 stats[websiteId] = cachedStats
@@ -402,13 +499,13 @@ class DashboardViewModel: ObservableObject {
             }
 
             guard !Task.isCancelled else { return }
+            cache.saveStats(CachedStats(from: analyticsStats), websiteId: websiteId, dateRangeId: dateRangeId)
+            guard isCurrent(dateRange) else { return }
             // Nur bei echter Änderung überschreiben, gegen Springen.
             let newStats = analyticsStats.toWebsiteStats()
             if stats[websiteId] != newStats {
                 stats[websiteId] = newStats
             }
-
-            cache.saveStats(CachedStats(from: analyticsStats), websiteId: websiteId, dateRangeId: dateRangeId)
         } catch {
             if !Task.isCancelled { Logger.ui.error("Failed to load stats for \(websiteId): \(error.localizedDescription)") }
         }
@@ -430,7 +527,7 @@ class DashboardViewModel: ObservableObject {
     }
 
     private func loadSparkline(for websiteId: String, dateRange: DateRange) async {
-        let dateRangeId = dateRange.preset.rawValue
+        let dateRangeId = dateRange.cacheId
 
         do {
             let chartPoints: [AnalyticsChartPoint]
@@ -444,6 +541,8 @@ class DashboardViewModel: ObservableObject {
             }
 
             guard !Task.isCancelled else { return }
+            cache.saveSparkline(chartPoints.toCached(), websiteId: websiteId, dateRangeId: dateRangeId)
+            guard isCurrent(dateRange) else { return }
             let rawData = chartPoints.map { point in
                 TimeSeriesPoint(x: DateFormatters.iso8601.string(from: point.date), y: point.value)
             }
@@ -451,8 +550,6 @@ class DashboardViewModel: ObservableObject {
             if sparklineData[websiteId] != filled {
                 sparklineData[websiteId] = filled
             }
-
-            cache.saveSparkline(chartPoints.toCached(), websiteId: websiteId, dateRangeId: dateRangeId)
         } catch {
             if !Task.isCancelled { Logger.ui.error("Failed to load sparkline for \(websiteId): \(error.localizedDescription)") }
         }
