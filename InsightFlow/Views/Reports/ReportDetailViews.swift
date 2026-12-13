@@ -198,12 +198,20 @@ struct FunnelReportView: View {
     let dateRange: DateRange
 
     @StateObject private var viewModel: ReportsViewModel
+    @StateObject private var insights: FunnelInsightsViewModel
     @State private var selectedFunnel: Report?
+    @State private var strictOrder = false
 
     init(website: Website, dateRange: DateRange) {
         self.website = website
         self.dateRange = dateRange
         _viewModel = StateObject(wrappedValue: ReportsViewModel(websiteId: website.id))
+        _insights = StateObject(wrappedValue: FunnelInsightsViewModel(websiteId: website.id))
+    }
+
+    /// Ohne Angabe im gespeicherten Trichter zählt Umami nicht streng.
+    private var savedStrict: Bool {
+        selectedFunnel?.parameters?.strict ?? false
     }
 
     var body: some View {
@@ -215,10 +223,7 @@ struct FunnelReportView: View {
                         HStack(spacing: 8) {
                             ForEach(viewModel.funnelReports) { report in
                                 Button {
-                                    selectedFunnel = report
-                                    Task {
-                                        await viewModel.loadFunnelReport(report: report, dateRange: dateRange)
-                                    }
+                                    Task { await select(report) }
                                 } label: {
                                     Text(report.name)
                                         .font(.subheadline)
@@ -252,7 +257,17 @@ struct FunnelReportView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal)
                     }
+
+                    if insights.isAvailable {
+                        strictToggle
+                    }
+
+                    funnelSummary
                     funnelStepsView
+
+                    if insights.isAvailable {
+                        funnelInsights
+                    }
                 }
             }
             .padding(.vertical)
@@ -263,10 +278,94 @@ struct FunnelReportView: View {
         .task {
             await viewModel.loadReports()
             if let first = viewModel.funnelReports.first {
-                selectedFunnel = first
-                await viewModel.loadFunnelReport(report: first, dateRange: dateRange)
+                await select(first)
             }
         }
+        .onChange(of: insights.breakdownField) {
+            guard let report = selectedFunnel else { return }
+            Task { await insights.loadBreakdown(funnelId: report.id, dateRange: dateRange) }
+        }
+    }
+
+    private func select(_ report: Report) async {
+        selectedFunnel = report
+        strictOrder = report.parameters?.strict ?? false
+        let reports = viewModel
+        let details = insights
+        let range = dateRange
+        // Ein gespeicherter strenger Trichter stammt von einem Server ab 3.5.1, der `strict` kennt.
+        let strict: Bool? = strictOrder ? true : nil
+        async let stepsLoad: Void = reports.loadFunnelReport(report: report, dateRange: range, strict: strict)
+        async let detailsLoad: Void = details.load(funnelId: report.id, dateRange: range)
+        await stepsLoad
+        await detailsLoad
+    }
+
+    private var strictToggle: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle(String(localized: "conversion.strict.title"), isOn: Binding(
+                    get: { strictOrder },
+                    set: { newValue in
+                        strictOrder = newValue
+                        guard let report = selectedFunnel else { return }
+                        Task {
+                            await viewModel.loadFunnelReport(report: report, dateRange: dateRange, strict: newValue ? true : nil)
+                        }
+                    }
+                ))
+                .font(.subheadline)
+                .fontWeight(.medium)
+                Text(String(localized: "conversion.strict.description"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal)
+    }
+
+    private var funnelSummary: some View {
+        let summary = FunnelConversionSummary(steps: viewModel.funnelData)
+        return ConversionSummaryCard(
+            title: String(localized: "conversion.summary.title"),
+            rate: summary.rate,
+            converted: summary.converted,
+            entered: summary.entered
+        )
+        .padding(.horizontal)
+    }
+
+    @ViewBuilder
+    private var funnelInsights: some View {
+        VStack(spacing: 16) {
+            ConversionChartCard(points: insights.chart)
+
+            if let times = insights.times {
+                FunnelTimesCard(times: times, stepNames: viewModel.funnelData.map(\.value))
+            }
+
+            BreakdownCard(field: $insights.breakdownField, isEmpty: insights.breakdown.isEmpty) {
+                ForEach(insights.breakdown) { row in
+                    BreakdownRowView(
+                        name: row.name,
+                        converted: row.visitors.last ?? 0,
+                        entered: row.visitors.first ?? 0,
+                        rate: row.conversionRate
+                    )
+                    if row.id != insights.breakdown.last?.id {
+                        Divider()
+                    }
+                }
+            }
+
+            if strictOrder != savedStrict {
+                Text(savedStrict ? String(localized: "conversion.strict.savedOn") : String(localized: "conversion.strict.savedOff"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(.horizontal)
     }
 
     @ViewBuilder
@@ -367,50 +466,69 @@ struct GoalReportView: View {
     @ViewBuilder
     private var goalItemsView: some View {
         ForEach(viewModel.goalData) { item in
-            GlassCard {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Image(systemName: "target")
-                            .font(.title3)
-                            .foregroundStyle(.orange)
+            if let report = item.report {
+                NavigationLink {
+                    GoalDetailView(website: website, goal: report, dateRange: dateRange)
+                } label: {
+                    goalCard(item, showsChevron: true)
+                }
+                .buttonStyle(.plain)
+            } else {
+                goalCard(item, showsChevron: false)
+            }
+        }
+    }
 
-                        Text(item.name)
-                            .font(.headline)
-                            .lineLimit(2)
+    private func goalCard(_ item: GoalReportItem, showsChevron: Bool) -> some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: "target")
+                        .font(.title3)
+                        .foregroundStyle(.orange)
 
-                        Spacer()
-                    }
+                    Text(item.name)
+                        .font(.headline)
+                        .lineLimit(2)
 
-                    HStack {
-                        ProgressView(value: min(item.completionRate, 1.0))
-                            .tint(item.completionRate >= 0.5 ? .green : .orange)
+                    Spacer()
 
-                        Text(String(format: "%.1f%%", item.completionRate * 100))
-                            .font(.subheadline)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(item.completionRate >= 0.5 ? .green : .orange)
-                            .monospacedDigit()
-                            .frame(width: 52, alignment: .trailing)
-                    }
-
-                    HStack {
-                        Text("\(item.result)")
-                            .font(.subheadline)
-                            .fontWeight(.medium)
-                        Text(String(localized: "reports.goals.of"))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        Text("\(item.goal)")
-                            .font(.subheadline)
-                            .fontWeight(.medium)
-                        Text(String(localized: "reports.goals.visitors"))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                    if showsChevron {
+                        Image(systemName: "chevron.right")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
                     }
                 }
+
+                HStack {
+                    ProgressView(value: min(item.completionRate, 1.0))
+                        .tint(item.completionRate >= 0.5 ? .green : .orange)
+
+                    Text(String(format: "%.1f%%", item.completionRate * 100))
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(item.completionRate >= 0.5 ? .green : .orange)
+                        .monospacedDigit()
+                        .frame(width: 52, alignment: .trailing)
+                }
+
+                HStack {
+                    Text("\(item.result)")
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                    Text(String(localized: "reports.goals.of"))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("\(item.goal)")
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                    Text(String(localized: "reports.goals.visitors"))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
             }
-            .padding(.horizontal)
         }
+        .padding(.horizontal)
     }
 }
 

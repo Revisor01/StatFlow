@@ -833,3 +833,37 @@
 "login.selfhosted.useApiKey" = "Use an API key instead";
 "login.selfhosted.usePassword" = "Use username and password instead";
 "login.selfhosted.apiKey.help" = "Create the key in Umami under Settings → API keys. It skips two-step verification and does not expire. Requires Umami 3.4.";
+
+// MARK: - Funnel and goal insights (Umami 3.5.1 and later)
+"conversion.summary.title" = "Conversion";
+"conversion.summary.ofVisitors %lld %lld" = "%1$lld of %2$lld visitors";
+"conversion.chart.title" = "Conversion over time";
+"conversion.chart.subtitle" = "Visits that entered and how many converted";
+"conversion.chart.empty" = "There is no trend for this period.";
+"conversion.chart.entered" = "Entered";
+"conversion.chart.converted" = "Converted";
+"conversion.axis.time" = "Time";
+"conversion.times.title" = "Time between steps";
+"conversion.times.subtitle" = "Median per visit";
+"conversion.times.total" = "First to last step";
+"conversion.times.none" = "No data";
+"conversion.times.step %lld" = "Step %lld";
+"conversion.breakdown.title" = "Breakdown";
+"conversion.breakdown.subtitle" = "By attribute when entering";
+"conversion.breakdown.empty" = "There is no data for this attribute.";
+"conversion.breakdown.unknown" = "Unknown";
+"conversion.breakdown.device" = "Device";
+"conversion.breakdown.browser" = "Browser";
+"conversion.breakdown.os" = "OS";
+"conversion.breakdown.country" = "Country";
+"conversion.strict.title" = "Strict order";
+"conversion.strict.description" = "Each step must be the very next page view or event.";
+"conversion.strict.savedOn" = "Trend, times and breakdown follow the saved funnel with strict order.";
+"conversion.strict.savedOff" = "Trend, times and breakdown follow the saved funnel without strict order.";
+"conversion.goal.typePath" = "Page";
+"conversion.goal.typeEvent" = "Event";
+"conversion.goal.completions" = "Completions in total";
+"conversion.goal.medianTime" = "Time to goal (median)";
+"events.detail.others" = "Other";
+"events.detail.total" = "Total";
+"webvitals.noMeasurement" = "No measurement";

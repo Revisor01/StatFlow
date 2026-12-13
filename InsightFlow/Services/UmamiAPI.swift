@@ -192,6 +192,7 @@ actor UmamiAPI: AnalyticsProvider {
         self._token = token
         self._isCloud = Self.isCloudURL(baseURL.absoluteString)
         self._hasFeatureRoutes = nil
+        self._hasConversionRoutes = nil
     }
 
     func clearConfiguration() {
@@ -199,6 +200,7 @@ actor UmamiAPI: AnalyticsProvider {
         self._token = nil
         self._isCloud = false
         self._hasFeatureRoutes = nil
+        self._hasConversionRoutes = nil
     }
 
     /// Reconfigure from Keychain - called when switching accounts
@@ -216,6 +218,7 @@ actor UmamiAPI: AnalyticsProvider {
         }
         // Die Erkennung gehört zum Server, nicht zur App: bei jedem Wechsel neu.
         self._hasFeatureRoutes = nil
+        self._hasConversionRoutes = nil
     }
 
     // MARK: - Routenwahl (Umami 3.4)
@@ -1339,17 +1342,22 @@ actor UmamiAPI: AnalyticsProvider {
         return try decoder.decode(ReportListResponse.self, from: data)
     }
 
-    func getFunnelReport(websiteId: String, dateRange: DateRange, steps: [[String: String]], window: Int = 60) async throws -> [FunnelStep] {
+    /// `strict` nur bei Servern ab 3.5.1 setzen; ältere verwerfen den Parameter stumm.
+    func getFunnelReport(websiteId: String, dateRange: DateRange, steps: [[String: String]], window: Int = 60, strict: Bool? = nil) async throws -> [FunnelStep] {
         // Ab 3.4 `GET …/funnels/stats`, die Schritte als JSON-Zeichenkette im Parameter.
         if await hasFeatureRoutes(websiteId: websiteId),
            let stepsData = try? JSONSerialization.data(withJSONObject: steps),
            let stepsJSON = String(data: stepsData, encoding: .utf8) {
+            var items = featureRouteDateItems(dateRange) + [
+                URLQueryItem(name: "steps", value: stepsJSON),
+                URLQueryItem(name: "window", value: String(window))
+            ]
+            if let strict {
+                items.append(URLQueryItem(name: "strict", value: strict ? "true" : "false"))
+            }
             let data = try await request(
                 endpoint: "api/websites/\(websiteId)/funnels/stats",
-                queryItems: featureRouteDateItems(dateRange) + [
-                    URLQueryItem(name: "steps", value: stepsJSON),
-                    URLQueryItem(name: "window", value: String(window))
-                ] + filterQueryItems
+                queryItems: items + filterQueryItems
             )
             return try decoder.decode([FunnelStep].self, from: data)
         }
@@ -1458,6 +1466,97 @@ actor UmamiAPI: AnalyticsProvider {
             Logger.api.debug("getGoalReport(\(goalType):\(goalValue)): \(jsonString.prefix(500))")
         }
         return try decoder.decode(GoalReportResult.self, from: data)
+    }
+
+    // MARK: - Gespeicherte Trichter und Ziele (Umami 3.5.1)
+
+    /// Ob der Server die Trichter- und Zielauswertungen aus 3.5.1 kennt (nil = ungeprüft).
+    private var _hasConversionRoutes: Bool?
+
+    /// Fehlt die Route (älterer Server), antwortet Next.js mit 404 und HTML; ein fehlendes Objekt gibt 404 mit JSON.
+    nonisolated static func conversionRouteMissing(statusCode: Int, data: Data) -> Bool {
+        guard statusCode == 404 else { return false }
+        return (try? JSONSerialization.jsonObject(with: data)) == nil
+    }
+
+    /// Wie `request`, merkt sich aber eine fehlende Route und fragt danach nicht mehr nach.
+    private func conversionRequest(endpoint: String, queryItems: [URLQueryItem]) async throws -> Data {
+        if _hasConversionRoutes == false { throw APIError.serverError(404) }
+        let (data, statusCode) = try await rawRequest(endpoint: endpoint, queryItems: queryItems)
+        if Self.conversionRouteMissing(statusCode: statusCode, data: data) {
+            _hasConversionRoutes = false
+        }
+        guard (200...299).contains(statusCode) else {
+            throw Self.apiError(
+                statusCode: statusCode,
+                data: data,
+                sentCohort: queryItems.contains { $0.name == "cohort" }
+            )
+        }
+        _hasConversionRoutes = true
+        return data
+    }
+
+    private func conversionQueryItems(_ dateRange: DateRange, unit: Bool = false) -> [URLQueryItem] {
+        var items = featureRouteDateItems(dateRange) + [timezoneQueryItem]
+        if unit {
+            items.append(URLQueryItem(name: "unit", value: dateRange.unit))
+        }
+        return items + filterQueryItems
+    }
+
+    /// Konversion des gespeicherten Trichters im Zeitverlauf.
+    func getSavedFunnelChart(websiteId: String, funnelId: String, dateRange: DateRange) async throws -> [UmamiConversionPoint] {
+        let data = try await conversionRequest(
+            endpoint: "api/websites/\(websiteId)/funnels/\(funnelId)/chart",
+            queryItems: conversionQueryItems(dateRange, unit: true)
+        )
+        return try decoder.decode([UmamiConversionPoint].self, from: data)
+    }
+
+    /// Median-Zeiten zwischen den Schritten des gespeicherten Trichters.
+    func getSavedFunnelTimes(websiteId: String, funnelId: String, dateRange: DateRange) async throws -> UmamiFunnelTimes {
+        let data = try await conversionRequest(
+            endpoint: "api/websites/\(websiteId)/funnels/\(funnelId)/times",
+            queryItems: conversionQueryItems(dateRange)
+        )
+        return try decoder.decode(UmamiFunnelTimes.self, from: data)
+    }
+
+    /// Schritte des gespeicherten Trichters je Wert eines Sitzungsmerkmals.
+    func getSavedFunnelBreakdown(websiteId: String, funnelId: String, dateRange: DateRange, field: UmamiBreakdownField) async throws -> [UmamiFunnelBreakdownRow] {
+        let data = try await conversionRequest(
+            endpoint: "api/websites/\(websiteId)/funnels/\(funnelId)/breakdown",
+            queryItems: conversionQueryItems(dateRange) + [URLQueryItem(name: "field", value: field.rawValue)]
+        )
+        return try decoder.decode([UmamiFunnelBreakdownRow].self, from: data)
+    }
+
+    /// Erreichte Ziele im Zeitverlauf.
+    func getSavedGoalChart(websiteId: String, goalId: String, dateRange: DateRange) async throws -> [UmamiConversionPoint] {
+        let data = try await conversionRequest(
+            endpoint: "api/websites/\(websiteId)/goals/\(goalId)/chart",
+            queryItems: conversionQueryItems(dateRange, unit: true)
+        )
+        return try decoder.decode([UmamiConversionPoint].self, from: data)
+    }
+
+    /// Treffer insgesamt und Median-Zeit bis zum ersten Treffer.
+    func getSavedGoalSummary(websiteId: String, goalId: String, dateRange: DateRange) async throws -> UmamiGoalSummary {
+        let data = try await conversionRequest(
+            endpoint: "api/websites/\(websiteId)/goals/\(goalId)/summary",
+            queryItems: conversionQueryItems(dateRange)
+        )
+        return try decoder.decode(UmamiGoalSummary.self, from: data)
+    }
+
+    /// Ziel je Wert eines Sitzungsmerkmals.
+    func getSavedGoalBreakdown(websiteId: String, goalId: String, dateRange: DateRange, field: UmamiBreakdownField) async throws -> [UmamiGoalBreakdownRow] {
+        let data = try await conversionRequest(
+            endpoint: "api/websites/\(websiteId)/goals/\(goalId)/breakdown",
+            queryItems: conversionQueryItems(dateRange) + [URLQueryItem(name: "field", value: field.rawValue)]
+        )
+        return try decoder.decode([UmamiGoalBreakdownRow].self, from: data)
     }
 
     func getAttributionReport(websiteId: String, dateRange: DateRange, model: String = "last-click", type: String = "path", step: String = "/") async throws -> [AttributionItem] {
@@ -1843,6 +1942,19 @@ actor UmamiAPI: AnalyticsProvider {
     }
 
     private func request(endpoint: String, queryItems: [URLQueryItem] = []) async throws -> Data {
+        let (data, statusCode) = try await rawRequest(endpoint: endpoint, queryItems: queryItems)
+        guard (200...299).contains(statusCode) else {
+            throw Self.apiError(
+                statusCode: statusCode,
+                data: data,
+                sentCohort: queryItems.contains { $0.name == "cohort" }
+            )
+        }
+        return data
+    }
+
+    /// GET ohne Auswertung des Status, für Aufrufer, die den Fehlerkörper brauchen.
+    private func rawRequest(endpoint: String, queryItems: [URLQueryItem]) async throws -> (Data, Int) {
         guard let baseURL = _baseURL, let token = _token else {
             throw APIError.notConfigured
         }
@@ -1869,15 +1981,7 @@ actor UmamiAPI: AnalyticsProvider {
             throw APIError.invalidResponse
         }
 
-        guard (200...299).contains(httpResponse.statusCode) else {
-            throw Self.apiError(
-                statusCode: httpResponse.statusCode,
-                data: data,
-                sentCohort: queryItems.contains { $0.name == "cohort" }
-            )
-        }
-
-        return data
+        return (data, httpResponse.statusCode)
     }
 
     private func postRequest(endpoint: String, body: [String: Any]) async throws -> Data {

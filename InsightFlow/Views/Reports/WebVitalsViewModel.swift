@@ -137,6 +137,8 @@ struct WebVitalsChartPoint: Identifiable {
     let p50: Double
     let p75: Double
     let p95: Double
+    /// Abschnitt der Linie; eine fehlende Messung beginnt einen neuen, damit eine Lücke bleibt.
+    var segment: Int = 0
 }
 
 @MainActor
@@ -181,11 +183,27 @@ final class WebVitalsViewModel: ObservableObject {
 
     var chartPoints: [WebVitalsChartPoint] {
         guard let report else { return [] }
-        return report.chart.compactMap { point in
-            guard let date = Self.parseDate(point.t) else { return nil }
-            return WebVitalsChartPoint(date: date, p50: point.p50, p75: point.p75, p95: point.p95)
+        return Self.chartPoints(from: report.chart)
+    }
+
+    /// Nur gemessene Tage als Punkte; ein Tag ohne Messung trennt die Linie.
+    static func chartPoints(from chart: [UmamiPerformanceChartPoint]) -> [WebVitalsChartPoint] {
+        let dated = chart.compactMap { point -> (Date, UmamiPerformanceChartPoint)? in
+            guard let date = parseDate(point.t) else { return nil }
+            return (date, point)
         }
-        .sorted { $0.date < $1.date }
+        .sorted { $0.0 < $1.0 }
+
+        var segment = 0
+        var points: [WebVitalsChartPoint] = []
+        for (date, point) in dated {
+            guard point.hasMeasurement else {
+                if points.last?.segment == segment { segment += 1 }
+                continue
+            }
+            points.append(WebVitalsChartPoint(date: date, p50: point.p50, p75: point.p75, p95: point.p95, segment: segment))
+        }
+        return points
     }
 
     /// Y-Achse mindestens bis zur „schlecht“-Schwelle, damit die Linien sichtbar bleiben.
@@ -198,11 +216,15 @@ final class WebVitalsViewModel: ObservableObject {
     /// Aufschlüsselung nach Seiten für die gewählte Kennzahl (Top 8, nach p75 absteigend).
     var topPages: [UmamiPerformanceMetric] {
         guard let report else { return [] }
-        return report.pages
-            .filter { !($0.name ?? "").isEmpty }
-            .sorted { $0.p75 > $1.p75 }
-            .prefix(8)
-            .map { $0 }
+        return Self.topPages(from: report.pages)
+    }
+
+    /// Gemessene Seiten zuerst; Seiten ohne Messung stehen hinten, statt als 0 ms oben.
+    static func topPages(from pages: [UmamiPerformanceMetric], limit: Int = 8) -> [UmamiPerformanceMetric] {
+        let named = pages.filter { !($0.name ?? "").isEmpty }
+        let measured = named.filter(\.hasMeasurement).sorted { $0.p75 > $1.p75 }
+        let unmeasured = named.filter { !$0.hasMeasurement }
+        return Array((measured + unmeasured).prefix(limit))
     }
 
     // MARK: - Laden

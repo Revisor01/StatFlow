@@ -30,9 +30,11 @@ struct ReportParameters: Codable, Sendable, Hashable {
     let window: Int?
     let model: String?
     let step: String?
+    /// Strenge Reihenfolge des gespeicherten Trichters (ab Umami 3.5.1), sonst `nil`.
+    let strict: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case type, value, startDate, endDate, steps, window, model, step
+        case type, value, startDate, endDate, steps, window, model, step, strict
     }
 
     init(from decoder: Decoder) throws {
@@ -44,6 +46,7 @@ struct ReportParameters: Codable, Sendable, Hashable {
         window = try container.decodeIfPresent(Int.self, forKey: .window)
         model = try container.decodeIfPresent(String.self, forKey: .model)
         step = try container.decodeIfPresent(String.self, forKey: .step)
+        strict = try? container.decodeIfPresent(Bool.self, forKey: .strict)
 
         // steps can be [[String: String]] (funnel) or Int (journey) — handle both
         if let stepsArray = try? container.decodeIfPresent([[String: String]].self, forKey: .steps) {
@@ -112,8 +115,10 @@ struct GoalReportItem: Identifiable, Sendable {
     let name: String       // Display name from report definition
     let goal: Int          // total visitors in period
     let result: Int        // visitors who triggered the goal
+    /// Gespeichertes Ziel, für die Detailansicht ab Umami 3.5.1.
+    var report: Report? = nil
 
-    var id: String { "\(type)-\(value)" }
+    var id: String { report?.id ?? "\(type)-\(value)" }
 
     var completionRate: Double {
         guard goal > 0 else { return 0 }
@@ -238,6 +243,8 @@ struct UmamiPerformanceChartPoint: Codable, Sendable {
     let p50: Double
     let p75: Double
     let p95: Double
+    /// Ab Umami 3.5.1 stehen an Tagen ohne Messung `null`-Werte; die sind keine 0.
+    let hasMeasurement: Bool
 
     enum CodingKeys: String, CodingKey {
         case t, p50, p75, p95
@@ -246,14 +253,26 @@ struct UmamiPerformanceChartPoint: Codable, Sendable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         t = try? container.decodeIfPresent(String.self, forKey: .t)
-        func number(_ key: CodingKeys) -> Double {
+        func number(_ key: CodingKeys) -> Double? {
             if let value = try? container.decodeIfPresent(Double.self, forKey: key) { return value }
-            if let value = try? container.decodeIfPresent(String.self, forKey: key) { return Double(value) ?? 0 }
-            return 0
+            if let value = try? container.decodeIfPresent(String.self, forKey: key) { return Double(value) }
+            return nil
         }
-        p50 = number(.p50)
-        p75 = number(.p75)
-        p95 = number(.p95)
+        let values = [number(.p50), number(.p75), number(.p95)]
+        p50 = values[0] ?? 0
+        p75 = values[1] ?? 0
+        p95 = values[2] ?? 0
+        hasMeasurement = values[1] != nil
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(t, forKey: .t)
+        if hasMeasurement {
+            try container.encode(p50, forKey: .p50)
+            try container.encode(p75, forKey: .p75)
+            try container.encode(p95, forKey: .p95)
+        }
     }
 }
 
@@ -304,6 +323,8 @@ struct UmamiPerformanceMetric: Codable, Sendable, Identifiable {
     let p75: Double
     let p95: Double
     let count: Double
+    /// Ab Umami 3.5.1 kommen Einträge ohne Messung mit `null` und `count` 0.
+    let hasMeasurement: Bool
 
     var id: String { name ?? "" }
 
@@ -314,15 +335,28 @@ struct UmamiPerformanceMetric: Codable, Sendable, Identifiable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         name = try? container.decodeIfPresent(String.self, forKey: .name)
-        func number(_ key: CodingKeys) -> Double {
+        func number(_ key: CodingKeys) -> Double? {
             if let value = try? container.decodeIfPresent(Double.self, forKey: key) { return value }
-            if let value = try? container.decodeIfPresent(String.self, forKey: key) { return Double(value) ?? 0 }
-            return 0
+            if let value = try? container.decodeIfPresent(String.self, forKey: key) { return Double(value) }
+            return nil
         }
-        p50 = number(.p50)
-        p75 = number(.p75)
-        p95 = number(.p95)
-        count = number(.count)
+        let p75Value = number(.p75)
+        p50 = number(.p50) ?? 0
+        p75 = p75Value ?? 0
+        p95 = number(.p95) ?? 0
+        count = number(.count) ?? 0
+        hasMeasurement = p75Value != nil && count > 0
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(name, forKey: .name)
+        if hasMeasurement {
+            try container.encode(p50, forKey: .p50)
+            try container.encode(p75, forKey: .p75)
+            try container.encode(p95, forKey: .p95)
+        }
+        try container.encode(count, forKey: .count)
     }
 }
 
@@ -334,10 +368,13 @@ struct UmamiDataDateRange: Sendable, Equatable {
     let endDate: Date?
 
     init(from response: DateRangeResponse) {
-        self.startDate = DateFormatters.iso8601WithFractional.date(from: response.startDate)
-            ?? DateFormatters.iso8601.date(from: response.startDate)
-        self.endDate = DateFormatters.iso8601WithFractional.date(from: response.endDate)
-            ?? DateFormatters.iso8601.date(from: response.endDate)
+        self.startDate = Self.parse(response.startDate)
+        self.endDate = Self.parse(response.endDate)
+    }
+
+    private static func parse(_ value: String?) -> Date? {
+        guard let value else { return nil }
+        return DateFormatters.iso8601WithFractional.date(from: value) ?? DateFormatters.iso8601.date(from: value)
     }
 
     init(startDate: Date?, endDate: Date?) {
