@@ -344,7 +344,7 @@ Erste Fassung als *InsightFlow*.
 - Offline-Caching und verbesserte Diagrammskalierung.
 - Datenschutzerklärung im README.
 
-[Unreleased]: https://github.com/Revisor01/StatFlow/compare/2.3.0...HEAD
+[Unreleased]: https://github.com/Revisor01/StatFlow/compare/2.4.0...HEAD
 [2.4.0]: https://github.com/Revisor01/StatFlow/compare/2.3.0...2.4.0
 [2.3.0]: https://github.com/Revisor01/StatFlow/compare/v2.2.0...2.3.0
 [2.2.0]: https://github.com/Revisor01/StatFlow/compare/v2.1.0...v2.2.0
